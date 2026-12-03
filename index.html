@@ -74,7 +74,11 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;paddin
 
 <div id="out" aria-live="polite" style="margin-top:24px"></div>
 
-<details class="how"><summary>手元の牌譜ファイルから変換</summary>
+<details class="how"><summary>名前つきで開く（ブックマークレット）</summary>
+    <p class="note">このボタンをブックマークバーにドラッグ → RiichiLabの対局ページで押すと、bot名入りでここに開きます。</p>
+    <a class="btn sub" id="bm" href="#">RiichiLab→天鳳</a>
+  </details>
+<details class="how" style="margin-top:12px"><summary>手元の牌譜ファイルから変換</summary>
     <input type="file" id="file" accept=".gz,.jsonl,.json,.txt">
   </details>
 </div>
@@ -207,7 +211,14 @@ $('#go').addEventListener('click',async e=>{
 $('#file').addEventListener('change',async()=>{const f=$('#file').files[0];if(!f)return;
   const text=await gunzipText(await f.arrayBuffer());const id=(f.name.match(UUID)||[f.name.replace(/\..*$/,'')])[0];
   const box=document.createElement('div');box.className='game';out.prepend(box);renderGame(box,id,text,'');box.scrollIntoView({behavior:'smooth'})});
-const q=location.hash.match(UUID);if(q){$('#ids').value=q.join('\n');$('#go').click()}
+// #<id>|<YYYY-MM-DD>|<名前|名前|...>（ブックマークレットから）にも対応
+{const h=decodeURIComponent(location.hash.slice(1)),q=h.match(UUID);
+ if(q){const parts=h.split('|');
+  if(q.length===1&&parts.length>=3){const nm=parts.slice(2).map(x=>x.trim());if(nm.some(Boolean))saveNames(q[0].toLowerCase(),nm);if(/^\d{4}-\d\d-\d\d$/.test(parts[1]))$('#hint').value=parts[1];}
+  $('#ids').value=q.join('\n');$('#go').click()}}
+{const base=location.href.split('#')[0],bm=$('#bm');
+ if(/^https?:/.test(base)){bm.href="javascript:(async()=>{const m=location.href.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);if(!m||!/riichi\\.dev$/.test(location.hostname)){alert('RiichiLabの対局ページで押してください');return}let d='',n=[];try{const r=await(await fetch('https://api.riichi.dev/api/v1/games/'+m[0])).json();d=r.data.played_at.slice(0,10);n=[...r.data.players].sort((a,b)=>a.seat-b.seat).map(p=>p.bot_name)}catch(e){}location.href='"+base+"#'+m[0]+'|'+d+'|'+encodeURIComponent(n.join('|'))})()";}
+ else bm.closest('details').remove();}
 }
 </script>
 </body></html>

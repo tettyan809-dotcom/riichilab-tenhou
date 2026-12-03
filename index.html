@@ -153,6 +153,11 @@ const $=s=>document.querySelector(s);
 const out=$('#out');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LOG=(d,id)=>`https://logs.riichi.dev/mjai-logs/${d}/${id}.jsonl.gz`;
+const NAMES='https://tettyan809-dotcom.github.io/riichilab-tenhou/names/';
+async function lookupNames(id,date){const b=new Date(date.replace(/\//g,'-')+'T00:00:00Z');
+  for(const off of[0,-1,1]){const d=new Date(b.getTime()+off*864e5).toISOString().slice(0,10);
+    try{const r=await fetch(NAMES+d+'.json');if(!r.ok)continue;const m=await r.json();if(m[id])return m[id].split('|')}catch(e){}}
+  return null}
 const UUID=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
 const MAX_DAYS=180,BATCH=10;
 const ymd=dt=>dt.toISOString().slice(0,10).replace(/-/g,'/');
@@ -196,6 +201,7 @@ async function fetchOne(id,box,hint,autosave){
   const res=await fetch(url);if(!res.ok)throw new Error('取得に失敗しました（'+res.status+'）');
   const text=await gunzipText(await res.arrayBuffer());
   const date=url.match(/mjai-logs\/(\d{4}\/\d\d\/\d\d)/)[1];
+  if(!(loadNames()[id]||[]).some(Boolean)){const n=await lookupNames(id,date);if(n)saveNames(id,n)}
   if(autosave)saveFile(text,id+'.jsonl');
   renderGame(box,id,text,date);
 }

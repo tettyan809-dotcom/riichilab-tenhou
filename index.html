@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RiichiLab→天鳳 自動再生</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 静かな道具。雀荘の卓のように落ち着いて、迷わせない
+   IDEA: 雀卓。緑の羅紗の上に牌譜ファイルを「置く」と天鳳の卓へ運ばれる
+   PICTURE: 羅紗の卓面そのものがドロップ場所。置いた後は局ごとの結果が牌の札のように並ぶ
+   COLOUR and TYPE: 羅紗の深緑・牌の象牙・赤五の朱。Zen Kaku Gothic New
+   LAYOUT: 上に短い題、すぐ卓面、下に結果と再生ボタン、最後に使い方 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1e8,#0d1511);--ink:light-dark(#18211c,#e9e5d8);--felt:#1f5c3f;--felt2:#174a32;--ivory:#f7f2e2;--red:#d2321e;--mute:light-dark(#5b665f,#9aa69e);--line:light-dark(#d9d3c2,#25332b);--card:light-dark(#fffdf6,#14201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:880px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.1;margin:0 0 6px;font-weight:900;text-wrap:balance}
+.lead{margin:0 0 22px;color:var(--mute)}
+.table{display:block;position:relative;border-radius:22px;padding:clamp(22px,4vw,40px);background:radial-gradient(ellipse at 50% 35%,#2a7550 0%,var(--felt) 45%,var(--felt2) 100%);box-shadow:inset 0 0 0 10px #3b2a1c,inset 0 0 0 12px #5a4330,0 18px 40px -18px #0008;color:var(--ivory);text-align:center;cursor:pointer;transition:transform .2s}
+.table.over{transform:scale(1.01);outline:3px dashed var(--ivory);outline-offset:-26px}
+.tiles{display:flex;justify-content:center;gap:6px;margin:4px 0 18px}
+.tile{width:34px;height:46px;border-radius:6px;background:linear-gradient(#fffdf3,var(--ivory) 70%,#e3dcc4);box-shadow:0 4px 0 #b9ae8c,0 6px 8px #0006;display:grid;place-items:center;font-weight:900;font-size:20px;color:#1d3d2c}
+.tile.r{color:var(--red)}
+.table b{display:block;font-size:clamp(18px,3vw,22px)}
+.table small{opacity:.8}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:12px;border:0;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.pick{margin-top:16px;background:var(--ivory);color:#1d3d2c}
+.btn:focus-visible,.table:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#out{margin-top:26px}
+.err{background:light-dark(#fde8e4,#3a1712);color:light-dark(#8a1c0e,#ffb4a6);padding:12px 16px;border-radius:12px}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.head h2{margin:0;font-size:22px}
+.go{background:var(--red);color:#fff;font-size:18px;min-height:52px;padding:0 26px}
+.sub{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
+.names label{font-size:13px;color:var(--mute)}
+.names input{width:100%;font:inherit;font-size:16px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+ol.ky{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+ol.ky li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+ol.ky .l{font-weight:700}ol.ky .o{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{font-size:14px;color:var(--mute)}
+.how{margin-top:32px}
+.how h2{font-size:20px;margin:0 0 10px}
+.how ol{padding-left:1.3em;margin:0 0 14px}.how li{margin:4px 0}
+details{margin-top:12px}summary{cursor:pointer;font-weight:700}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.toast{min-height:1.4em;font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.table{transition:none}}
+
+.ids{width:100%;min-height:110px;font:15px/1.5 ui-monospace,monospace;padding:14px;border-radius:14px;border:0;background:var(--ivory);color:#1d3d2c;box-shadow:inset 0 2px 6px #0003;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
+.row label{font-size:14px;opacity:.9}
+.row input[type=date]{font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:0;background:var(--ivory);color:#1d3d2c}
+.table.form{cursor:default;text-align:left}
+.table.form b{margin-bottom:8px}
+.game{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:16px}
+.game .gid{font:12px ui-monospace,monospace;color:var(--mute);overflow-wrap:anywhere}
+.game.ng{border-color:var(--red)}
+.mini{font-size:14px}
+</style></head><body>
+
+<div class="wrap">
+<h1 style="margin-bottom:18px">RiichiLab → 天鳳</h1>
+
+<div class="table form">
+  <b>対局URL・対戦ID（1行に1つ）</b>
+  <textarea class="ids" id="ids" placeholder="https://riichi.dev/games/3a4aa7ea-24d2-4efd-8e0b-e77d1e4acc23&#10;d41685f6-a65e-40aa-ac94-2e1501e78588"></textarea>
+  <div class="row">
+    <label for="hint">対局日（任意）</label><input type="date" id="hint">
+    <label><input type="checkbox" id="save"> .jsonl も保存する</label>
+    <button class="btn pick" id="go" type="button" style="margin:0">牌譜を取得して変換</button>
+  </div>
+</div>
+
+<div id="out" aria-live="polite" style="margin-top:24px"></div>
+
+<details class="how"><summary>手元の牌譜ファイルから変換</summary>
+    <input type="file" id="file" accept=".gz,.jsonl,.json,.txt">
+  </details>
+</div>
+<script>
+// mjai (RiichiLab) -> 天鳳JSON 変換
+function mjaiToTenhou(text, names){
+  const HON={E:41,S:42,W:43,N:44,P:45,F:46,C:47};
+  const t=p=>{if(p in HON)return HON[p];const n=+p[0],s='mps'.indexOf(p[1]);return(p.endsWith('r')&&n===5)?51+s:(s+1)*10+n};
+  const ts=p=>String(t(p));
+  const ev=text.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>JSON.parse(l));
+  const first=ev.find(e=>e.type==='start_kyoku');
+  if(!first)throw new Error('局の開始（start_kyoku）が見つかりません');
+  const N=first.tehais.length, pad=a=>{const r=a.slice();while(r.length<4)r.push(0);return r};
+  const log=[], summary=[]; let k=null;
+  for(const e of ev){
+    switch(e.type){
+    case 'start_kyoku':
+      k={h:e.tehais.map(x=>x.map(t)),d:[[],[],[],[]],c:[[],[],[],[]],dora:[t(e.dora_marker)],ura:[],
+         head:['ESWN'.indexOf(e.bakaze)*4+e.kyoku-1,e.honba,e.kyotaku],scores:pad(e.scores||Array(N).fill(N===3?35000:25000)),
+         riichi:null,oya:e.oya,res:null,label:'東南西北'[ 'ESWN'.indexOf(e.bakaze)]+e.kyoku+'局'+(e.honba?` ${e.honba}本場`:'')};
+      break;
+    case 'tsumo': k.d[e.actor].push(t(e.pai)); break;
+    case 'dahai':{
+      let v=e.tsumogiri?60:t(e.pai);
+      if(k.riichi===e.actor){v='r'+v;k.riichi=null}
+      k.c[e.actor].push(v);break}
+    case 'reach': k.riichi=e.actor; break;
+    case 'chi': k.d[e.actor].push('c'+ts(e.pai)+e.consumed.map(ts).join('')); break;
+    case 'pon':{
+      const rel=(e.target-e.actor+N)%N, lst=e.consumed.map(ts);
+      const pos=N===4?({3:0,2:1,1:2})[rel]:({2:0,1:2})[rel];
+      lst.splice(pos,0,'p'+ts(e.pai)); k.d[e.actor].push(lst.join('')); break}
+    case 'daiminkan':{
+      const rel=(e.target-e.actor+N)%N, lst=e.consumed.map(ts);
+      const pos=N===4?({3:0,2:1,1:3})[rel]:({2:0,1:3})[rel];
+      lst.splice(pos,0,'m'+ts(e.pai)); k.d[e.actor].push(lst.join('')); k.c[e.actor].push(0); break}
+    case 'ankan':{const c=e.consumed.map(ts);k.c[e.actor].push(c[0]+c[1]+c[2]+'a'+c[3]);break}
+    case 'kakan':{
+      // 元のポン文字列の 'p' の位置に 'k'+加えた牌 を入れる
+      const nz=v=>v>50?(v-50)*10+5:v, want=nz(t(e.pai));
+      const pon=k.d[e.actor].find(x=>typeof x==='string'&&x.includes('p')&&nz(+x.slice(x.indexOf('p')+1,x.indexOf('p')+3))===want);
+      let s;
+      if(pon){const i=pon.indexOf('p');s=pon.slice(0,i)+'k'+ts(e.pai)+pon.slice(i+1)}
+      else{const c=e.consumed.map(ts);s=c[0]+c[1]+'k'+ts(e.pai)+c[2]}
+      k.c[e.actor].push(s);break}
+    case 'kita': k.c[e.actor].push('f44'); break;
+    case 'dora': k.dora.push(t(e.dora_marker)); break;
+    case 'hora':{
+      const a=e.actor,tg=e.target,d=e.deltas,hb=k.head[1],oya=k.oya;let txt;
+      if(a!==tg) txt=(-d[tg]-300*hb)+'点';
+      else if(a===oya) txt=(-d[(a+1)%N]-100*hb)+'点∀';
+      else{const ko=d.findIndex((x,i)=>i!==a&&i!==oya);txt=(-d[ko]-100*hb)+'-'+(-d[oya]-100*hb)+'点'}
+      const info=[a,tg,a,txt];
+      if(k.res&&k.res[0]==='和了')k.res.push(pad(d),info);else k.res=['和了',pad(d),info];
+      if(e.ura_markers&&e.ura_markers.length)k.ura=e.ura_markers.map(t);
+      k.out=`${(names[a]||'P'+a)} ${a===tg?'ツモ':'ロン'} ${txt.replace('∀',' オール')}`;
+      break}
+    case 'ryukyoku': k.res=['流局',pad(e.deltas||Array(N).fill(0))]; k.out='流局'; break;
+    case 'end_kyoku':{
+      const row=[k.head,k.scores,k.dora,k.ura];
+      for(let i=0;i<4;i++)row.push(i<N?k.h[i]:[],k.d[i],k.c[i]);
+      row.push(k.res||['流局',[0,0,0,0]]);log.push(row);summary.push({label:k.label,out:k.out||'—'});break}
+    }
+  }
+  const nm=[0,1,2,3].map(i=>i<N?(names[i]||'P'+i):'');
+  const rule={disp:(N===3?'三':'')+'RiichiLab',aka:1};
+  return {json:{title:['RiichiLab',''],name:nm,rule,log},players:N,summary};
+}
+
+{
+const $=s=>document.querySelector(s);
+const out=$('#out');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LOG=(d,id)=>`https://logs.riichi.dev/mjai-logs/${d}/${id}.jsonl.gz`;
+const UUID=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
+const MAX_DAYS=180,BATCH=10;
+const ymd=dt=>dt.toISOString().slice(0,10).replace(/-/g,'/');
+async function exists(u){try{return(await fetch(u,{method:'HEAD',cache:'no-store'})).ok}catch(e){return false}}
+async function findUrl(id,hint,prog){
+  if(hint){const b=new Date(hint+'T00:00:00Z');for(const off of[0,-1,1]){const u=LOG(ymd(new Date(b.getTime()+off*864e5)),id);if(await exists(u))return u}}
+  const now=Date.now();
+  for(let s=0;s<MAX_DAYS;s+=BATCH){prog(s);const us=[];for(let i=s;i<Math.min(s+BATCH,MAX_DAYS);i++)us.push(LOG(ymd(new Date(now-(i-1)*864e5)),id));
+    const hit=await Promise.all(us.map(exists));const k=hit.indexOf(true);if(k>=0)return us[k]}
+  return null;
+}
+async function gunzipText(buf){
+  const u8=new Uint8Array(buf);
+  if(u8[0]===0x1f&&u8[1]===0x8b)return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return new TextDecoder().decode(u8);
+}
+function loadNames(){try{return JSON.parse(localStorage.getItem('rl2th-names')||'{}')}catch(e){return{}}}
+function saveNames(id,n){try{const a=loadNames();a[id]=n;localStorage.setItem('rl2th-names',JSON.stringify(a))}catch(e){}}
+function saveFile(text,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/x-ndjson'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function renderGame(box,id,text,date){
+  const names=(loadNames()[id])||[];
+  let r;try{r=mjaiToTenhou(text,names)}catch(e){box.classList.add('ng');box.innerHTML=`<div class="gid">${esc(id)}</div><p class="err">変換できませんでした：${esc(e.message)}</p>`;return}
+  r.json.title=['RiichiLab',(date||'')+' '+id.slice(0,8)];
+  const enc=encodeURIComponent(JSON.stringify(r.json));
+  const play='https://tenhou.net/5/#json='+enc,edit='https://tenhou.net/6/#json='+enc;
+  box.classList.remove('ng');
+  box.innerHTML=`<div class="head"><h2>${r.players}人打ち・${r.summary.length}局${date?` <small class="mini">${esc(date)}</small>`:''}</h2><a class="btn go" href="${esc(play)}" target="_blank" rel="noopener">天鳳で再生</a></div>
+  <div class="gid">${esc(id)} · <a href="https://riichi.dev/games/${esc(id)}" target="_blank" rel="noopener">RiichiLabの対局ページ</a></div>
+  <div class="names">${Array.from({length:r.players},(_,i)=>`<div><label>${'東南西北'[i]}家スタート（P${i}）</label><input data-i="${i}" value="${esc(names[i]||'')}" placeholder="P${i}"></div>`).join('')}</div>
+  <ol class="ky">${r.summary.map(s=>`<li><div class="l">${esc(s.label)}</div><div class="o">${esc(s.out)}</div></li>`).join('')}</ol>
+  <div class="acts"><a class="btn sub" href="${esc(edit)}" target="_blank" rel="noopener">全員の配牌・ツモ・打牌を一覧で見る</a><button class="btn sub" data-act="save" type="button">.jsonl を保存</button></div>`;
+  box.querySelectorAll('.names input').forEach(inp=>inp.addEventListener('change',()=>{saveNames(id,[...box.querySelectorAll('.names input')].map(x=>x.value.trim()));renderGame(box,id,text,date)}));
+  box.querySelector('[data-act=save]').addEventListener('click',()=>saveFile(text,id+'.jsonl'));
+}
+async function fetchOne(id,box,hint,autosave){
+  box.innerHTML=`<div class="gid">${esc(id)}</div><p class="note">探しています…</p>`;
+  const st=box.querySelector('.note');
+  const url=await findUrl(id,hint,d=>st.textContent=`探しています…（${d}日前〜）`);
+  if(!url){box.classList.add('ng');box.innerHTML=`<div class="gid">${esc(id)}</div><p class="err">牌譜が見つかりませんでした。IDか対局日を確認してください（直近${MAX_DAYS}日まで探します）。</p>`;return}
+  st.textContent='取得中…';
+  const res=await fetch(url);if(!res.ok)throw new Error('取得に失敗しました（'+res.status+'）');
+  const text=await gunzipText(await res.arrayBuffer());
+  const date=url.match(/mjai-logs\/(\d{4}\/\d\d\/\d\d)/)[1];
+  if(autosave)saveFile(text,id+'.jsonl');
+  renderGame(box,id,text,date);
+}
+$('#go').addEventListener('click',async e=>{
+  const btn=e.currentTarget,ids=[...new Set(($('#ids').value.match(UUID)||[]).map(s=>s.toLowerCase()))];
+  if(!ids.length){out.innerHTML='<p class="err">対戦ID（例：3a4aa7ea-24d2-…）が見つかりません。対局ページのURLを貼ってください。</p>';return}
+  btn.disabled=true;out.innerHTML='';
+  const hint=$('#hint').value,autosave=$('#save').checked;
+  for(const id of ids){const box=document.createElement('div');box.className='game';out.appendChild(box);
+    try{await fetchOne(id,box,hint,autosave)}catch(err){box.classList.add('ng');box.innerHTML=`<div class="gid">${esc(id)}</div><p class="err">${esc(err.message)}</p>`}}
+  btn.disabled=false;
+});
+$('#file').addEventListener('change',async()=>{const f=$('#file').files[0];if(!f)return;
+  const text=await gunzipText(await f.arrayBuffer());const id=(f.name.match(UUID)||[f.name.replace(/\..*$/,'')])[0];
+  const box=document.createElement('div');box.className='game';out.prepend(box);renderGame(box,id,text,'');box.scrollIntoView({behavior:'smooth'})});
+const q=location.hash.match(UUID);if(q){$('#ids').value=q.join('\n');$('#go').click()}
+}
+</script>
+</body></html>
